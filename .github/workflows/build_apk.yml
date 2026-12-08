@@ -1,0 +1,46 @@
+name: Build HARLEY CALL APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+      - run: flutter create . --project-name harley_call
+      - name: Add call permissions and intent-filter
+        run: |
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              s = f.read()
+          perms = """    <uses-permission android:name="android.permission.CALL_PHONE"/>
+              <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+              <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS"/>
+              """
+          if "CALL_PHONE" not in s:
+              s = s.replace("<application", perms + "<application", 1)
+          intent = """            <intent-filter>
+                  <action android:name="android.intent.action.DIAL"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
+                  <data android:scheme="tel"/>
+              </intent-filter>
+              """
+          if "android.intent.action.DIAL" not in s:
+              s = s.replace("</activity>", intent + "        </activity>", 1)
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(s)
+          '
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harley-call-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
